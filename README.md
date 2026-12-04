@@ -1,116 +1,245 @@
 # Heart Disease Models Across Hospitals
 
-CS 184A/284A final project. We test whether heart disease classifiers trained at one
-hospital still work at another, measuring discrimination (AUC) and calibration
-(Brier score, Brier skill score).
+**CS 184A/284A Final Project, Group 21**
 
-**Team:** Avni Doshi & Aditya Girish
+**Team:** Avni Doshi and Aditya Girish
+
+Can a heart-disease classifier trained at one hospital make reliable predictions
+at another? This project evaluates how three standard machine-learning models
+transport across hospitals, with separate attention to:
+
+- **Discrimination:** Can the model rank higher-risk patients correctly?
+- **Calibration:** Do its predicted probabilities match the observed risk?
+
+The study uses the original hospital-specific files from the
+[UCI Heart Disease dataset](https://archive.ics.uci.edu/dataset/45/heart+disease).
+Preserving hospital identity lets us measure a deployment problem that a random
+train/test split of the combined dataset would hide.
+
+## Project overview
+
+We compare logistic regression, k-nearest neighbors (kNN), and a small
+multilayer perceptron (MLP) across Cleveland, Hungary, and VA Long Beach.
+For every model, we evaluate all nine train-site/test-site combinations:
+
+- Diagonal comparisons use repeated stratified cross-validation within one site.
+- Off-diagonal comparisons train at one hospital and test at another.
+- All preprocessing is fitted using training data only.
+- Final uncertainty estimates use 1,000 bootstrap resamples.
+
+We also investigate why performance changes across sites by comparing feature
+distributions, training hospital-identification classifiers, examining
+site-specific logistic-regression coefficients, splitting VA patients by
+missingness, and testing local probability recalibration.
+
+## Key findings
+
+- **Hospital populations differ substantially.** A cross-validated classifier
+  distinguishes every hospital pair with AUC between 0.907 and 0.912.
+- **Discrimination can survive while calibration fails.** Logistic regression
+  trained on Hungary and evaluated on VA has AUC 0.760, but BSS -0.021 and a
+  calibration gap of 0.142, meaning it substantially under-predicts average risk.
+- **Logistic regression is the most robust model overall.** Its mean cross-site
+  BSS is 0.269, compared with 0.068 for kNN and 0.056 for the MLP.
+- **Small local samples can improve calibration, but results are unstable.**
+  For Hungary to VA, intercept recalibration with 50 local patients increases
+  mean BSS from approximately -0.020 to 0.162 without changing AUC.
+- **External validation matters.** Within-site performance alone does not reveal
+  whether predicted probabilities remain trustworthy at another hospital.
+
+## Representative results
+
+| Logistic-regression AUC | Logistic-regression Brier skill score |
+| --- | --- |
+| ![AUC heatmap across training and test hospitals](figures/auc_logreg.png) | ![Brier skill score heatmap across training and test hospitals](figures/bss_test_ref_logreg.png) |
+
+![Brier skill score before and after local recalibration](figures/recalibration_bss.png)
+
+## Metrics
+
+| Metric | Direction | Interpretation |
+| --- | --- | --- |
+| ROC-AUC | Higher is better | Measures ranking or discrimination. |
+| Brier score | Lower is better | Mean squared error of predicted probabilities; 0 is perfect. |
+| Brier skill score (BSS) | Higher is better | 1 is perfect, 0 ties the reference forecast, and a negative value is worse than the reference. |
+| Calibration gap | Closer to 0 is better | Observed prevalence minus mean predicted risk; positive values indicate under-prediction. |
+
+BSS is calculated as:
+
+    BSS = 1 - model Brier score / reference Brier score
+
+The results include two reference choices:
+
+- **bss_test_ref** uses the test hospital's observed prevalence. It is useful for
+  retrospective comparisons across hospitals, but it uses test outcomes.
+- **bss_train_ref** uses the training hospital's prevalence and is closer to the
+  constant baseline available at deployment.
 
 ## Data
-UCI Heart Disease data set: https://archive.ics.uci.edu/dataset/45/heart+disease
-Four sites: Cleveland, Hungary, VA Long Beach, Switzerland. We use the original
-per-site `processed.*.data` files (not the merged Kaggle version) so the site label
-is preserved. This dataset is licensed under a Creative Commons Attribution 4.0 
-International (CC BY 4.0) license.
 
-## Setup
-Create an environment and install the dependencies:
+| Site | Patients | Disease prevalence | Role |
+| --- | ---: | ---: | --- |
+| Cleveland | 303 | 0.459 | Main experiment |
+| Hungary | 294 | 0.361 | Main experiment |
+| VA Long Beach | 200 | 0.745 | Main experiment |
+| Switzerland | 123 | 0.935 | Limitations analysis only |
 
-```bash
+Switzerland is excluded from the main train/test matrix because its extreme
+class imbalance leaves too few negative cases for stable AUC estimation. The
+four raw data files total approximately 40 KB, well below the submission limit.
+
+The dataset is distributed under the
+[Creative Commons Attribution 4.0 International license](https://creativecommons.org/licenses/by/4.0/).
+
+## Workflow
+
+    data/raw/
+        |
+        v
+    src/data_loading.py
+        |
+        v
+    src/pipeline.py
+        |
+        +--> src/experiments.py
+        +--> src/shift_analysis.py
+        +--> src/recalibration.py
+        +--> src/reliability.py
+        |
+        v
+    results/*.csv and figures/*.png
+        |
+        v
+    project.ipynb and project.html
+
+The src/run_all.py entry point runs the full experimental workflow.
+
+## Quick start
+
+Python 3.10 or newer is recommended.
+
+Create and activate a virtual environment:
+
+~~~bash
 python -m venv .venv
-# Windows: .venv\Scripts\activate
-# macOS/Linux: source .venv/bin/activate
+~~~
+
+On Windows:
+
+~~~powershell
+.venv\Scripts\activate
+~~~
+
+On macOS or Linux:
+
+~~~bash
+source .venv/bin/activate
+~~~
+
+Install the dependencies:
+
+~~~bash
 python -m pip install -r requirements.txt
-```
+~~~
 
-Run the quick check or the final experiment:
+### Open the demonstration
 
-```bash
-python -m src.run_all --quick  # fast test run
-python -m src.run_all          # final run with 1000 bootstrap resamples
+The executed notebook demonstrates the project in under one minute:
+
+~~~bash
+jupyter notebook project.ipynb
+~~~
+
+Open project.html in a browser to view the same notebook with saved outputs
+without running Python.
+
+### Run the experiments
+
+~~~bash
+# Faster verification run with 100 bootstrap resamples
+python -m src.run_all --quick
+
+# Final experiment with 1,000 bootstrap resamples
+python -m src.run_all
+
+# Unit tests
 python -m unittest discover -s tests -v
-```
+~~~
 
-## Understanding the Brier metrics
+The full final experiment takes several minutes. The submitted demonstration
+notebook loads the saved final results and fits one representative model live so
+that it remains under the one-minute course limit.
 
-The **Brier score** is the mean squared error of the predicted probabilities, so
-smaller is better (0 is perfect). The **Brier skill score (BSS)** is
-`1 - model Brier / reference Brier`: 1 is perfect, 0 ties the reference, and a
-negative value is worse than the reference.
+## Reproducibility safeguards
 
-`bss_test_ref` uses the test hospital's observed disease rate as the constant
-reference. This is useful for retrospective comparisons across hospitals with
-different prevalence, but it uses knowledge of the test outcomes. The results
-also include `bss_train_ref`, which uses only the training hospital's disease
-rate and is closer to the baseline available at deployment. The
-`calibration_gap` column is observed prevalence minus mean predicted risk;
-positive values mean average risk is under-predicted.
+- Preprocessing is fitted only on training data.
+- Within-site evaluation uses out-of-fold predictions, while cross-site models
+  never use target-site outcomes during training.
+- Random seeds are fixed, and recalibration patients are kept separate from
+  evaluation patients.
 
-## Files
-README.md: this file, with the project overview, instructions, and a description of every file
+## Repository contents
 
-.gitignore: excludes the local virtual environment, Python caches, test caches, and Jupyter checkpoints
+### Root files
 
-requirements.txt: Python package dependencies needed to run the project
+| File | Description |
+| --- | --- |
+| README.md | Project overview, findings, instructions, and file inventory. |
+| .gitignore | Excludes the virtual environment, Python caches, test caches, and Jupyter checkpoints. |
+| requirements.txt | Python package dependencies needed to run the project. |
+| project.ipynb | Executed, under-one-minute demonstration of the data, one live cross-site model, final results, and key figures. |
+| project.html | Static export of project.ipynb with all code and outputs visible. |
 
-project.ipynb: under-one-minute demonstration that loads the data, fits one cross-site model, summarizes the final results, and displays key figures
+### Data
 
-project.html: static export of project.ipynb with all outputs visible
+| File | Description |
+| --- | --- |
+| data/raw/processed.cleveland.data | UCI Heart Disease records from Cleveland Clinic. |
+| data/raw/processed.hungarian.data | UCI Heart Disease records from the Hungarian Institute of Cardiology. |
+| data/raw/processed.va.data | UCI Heart Disease records from VA Medical Center Long Beach. |
+| data/raw/processed.switzerland.data | Swiss hospital records retained for limitations analysis. |
 
-data/raw/processed.cleveland.data: UCI Heart Disease records from the Cleveland Clinic
+### Source code
 
-data/raw/processed.hungarian.data: UCI Heart Disease records from the Hungarian Institute of Cardiology
+| File | Description |
+| --- | --- |
+| src/__init__.py | Makes src an importable Python package. |
+| src/data_loading.py | Loads all four sites, binarizes the outcome, and marks impossible zeros as missing. |
+| src/pipeline.py | Defines leakage-safe preprocessing and the logistic-regression, kNN, and MLP pipelines. |
+| src/metrics.py | Implements AUC, Brier score, BSS, calibration gap, and bootstrap confidence intervals. |
+| src/experiments.py | Runs the train-site/test-site experiment, within-site cross-validation, and AUC/BSS heatmaps. |
+| src/shift_analysis.py | Compares feature distributions, identifies hospitals, examines coefficients, and analyzes VA missingness. |
+| src/recalibration.py | Evaluates intercept and Platt recalibration using small target-site samples. |
+| src/reliability.py | Creates reliability diagrams before and after recalibration. |
+| src/run_all.py | Runs the full workflow and writes all result tables and figures. |
 
-data/raw/processed.va.data: UCI Heart Disease records from the VA Medical Center, Long Beach
+### Tests
 
-data/raw/processed.switzerland.data: UCI Heart Disease records from the Swiss hospitals (limitations discussion only)
+| File | Description |
+| --- | --- |
+| tests/test_metrics.py | Unit tests for Brier metrics, calibration gap, and bootstrap validation. |
 
-src/__init__.py: empty file that makes src an importable Python package
+### Results
 
-src/data_loading.py: loads the four sites into one table, binarizes the label, and marks impossible zeros as missing
+| File | Description |
+| --- | --- |
+| results/cross_site_results.csv | AUC, Brier, BSS, calibration, and 95% bootstrap intervals for all model/site combinations. |
+| results/shift_smd.csv | Standardized mean differences for features across hospital pairs. |
+| results/shift_site_classifier.csv | Cross-validated AUC for predicting which hospital a patient came from. |
+| results/shift_coefficients.csv | Logistic-regression coefficients fitted separately at each hospital. |
+| results/shift_missingness_split.csv | VA performance split by whether patients have missing input features. |
+| results/recalibration.csv | AUC and BSS after recalibration with 0, 10, 25, or 50 local patients. |
 
-src/pipeline.py: leakage-safe preprocessing (impute, scale, one-hot encode) plus the logistic regression, kNN, and MLP models
+### Figures
 
-src/metrics.py: AUC, Brier score, Brier skill score, and bootstrap confidence intervals
-
-src/experiments.py: train-site by test-site experiments, within-site cross-validation, and AUC and Brier skill score heatmaps
-
-src/shift_analysis.py: compares features across sites, trains a site classifier, compares per-site coefficients, and splits VA by missing data
-
-src/recalibration.py: intercept-shift and Platt recalibration, and the experiment on how many local patients are needed
-
-src/reliability.py: draws reliability diagrams before and after recalibrating Hungary to VA
-
-src/run_all.py: runs every experiment end to end and writes all results and figures
-
-tests/test_metrics.py: unit tests for the Brier metrics, calibration gap, and bootstrap validation
-
-results/cross_site_results.csv: AUC, Brier, and Brier skill score with 95% confidence intervals for every model and site pair
-
-results/shift_smd.csv: standardized mean difference of each feature between pairs of sites
-
-results/shift_site_classifier.csv: how well a model can tell which hospital a patient came from
-
-results/shift_coefficients.csv: logistic regression coefficients fit separately at each site
-
-results/shift_missingness_split.csv: VA calibration for patients with and without missing values
-
-results/recalibration.csv: Brier skill score and AUC after recalibrating with 0, 10, 25, and 50 local patients
-
-figures/auc_logreg.png: AUC heatmap for logistic regression (rows are train site, columns are test site)
-
-figures/auc_knn.png: AUC heatmap for kNN
-
-figures/auc_mlp.png: AUC heatmap for the neural network
-
-figures/bss_test_ref_logreg.png: Brier skill score heatmap for logistic regression
-
-figures/bss_test_ref_knn.png: Brier skill score heatmap for kNN
-
-figures/bss_test_ref_mlp.png: Brier skill score heatmap for the neural network
-
-figures/shift_smd.png: heatmap of feature differences between sites
-
-figures/recalibration_bss.png: Brier skill score versus number of local patients, for every site pair
-
-figures/reliability.png: reliability diagrams before and after recalibration
+| File | Description |
+| --- | --- |
+| figures/auc_logreg.png | Logistic-regression AUC heatmap. |
+| figures/auc_knn.png | kNN AUC heatmap. |
+| figures/auc_mlp.png | MLP AUC heatmap. |
+| figures/bss_test_ref_logreg.png | Logistic-regression BSS heatmap. |
+| figures/bss_test_ref_knn.png | kNN BSS heatmap. |
+| figures/bss_test_ref_mlp.png | MLP BSS heatmap. |
+| figures/shift_smd.png | Feature-shift heatmap using standardized mean differences. |
+| figures/recalibration_bss.png | BSS versus local recalibration sample size, with variability bands. |
+| figures/reliability.png | Reliability diagrams before and after recalibration. |
