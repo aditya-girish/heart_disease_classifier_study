@@ -49,9 +49,13 @@ positive values mean average risk is under-predicted.
 ## Files
 README.md: this file, with the project overview, instructions, and a description of every file
 
+.gitignore: excludes the local virtual environment, Python caches, test caches, and Jupyter checkpoints
+
 requirements.txt: Python package dependencies needed to run the project
 
-project.ipynb: TBD
+project.ipynb: under-one-minute demonstration that loads the data, fits one cross-site model, summarizes the final results, and displays key figures
+
+project.html: static export of project.ipynb with all outputs visible
 
 data/raw/processed.cleveland.data: UCI Heart Disease records from the Cleveland Clinic
 
@@ -78,6 +82,8 @@ src/recalibration.py: intercept-shift and Platt recalibration, and the experimen
 src/reliability.py: draws reliability diagrams before and after recalibrating Hungary to VA
 
 src/run_all.py: runs every experiment end to end and writes all results and figures
+
+tests/test_metrics.py: unit tests for the Brier metrics, calibration gap, and bootstrap validation
 
 results/cross_site_results.csv: AUC, Brier, and Brier skill score with 95% confidence intervals for every model and site pair
 
