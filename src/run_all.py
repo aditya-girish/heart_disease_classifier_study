@@ -16,6 +16,7 @@ from src.pipeline import get_models
 from src.recalibration import plot_curves, run as run_recalibration
 from src.shift_analysis import (missingness_split, plot_smd, site_classifier_auc,
                                 site_coefficients, smd_table)
+from src.reliability import reliability_figure
 
 warnings.filterwarnings("ignore") # hides MLP convergence and matplotlib/scipy noise since those are annoying
 
@@ -47,6 +48,7 @@ def main(n_boot):
     rec = run_recalibration(df)
     rec.to_csv("results/recalibration.csv", index=False)
     plot_curves(rec)
+    reliability_figure(df)
 
     print(f"Done in {time.time() - t0:.0f} seconds. See results/ and figures/.")
 
