@@ -69,8 +69,10 @@ def recal_curve(y, p, ks=(0, 10, 25, 50), n_repeats=100, seed=0):
         a = np.array(vals)
         rows.append({"method": name, "k": k, "n_ok": len(a),
                      "bss_mean": a[:, 0].mean(),
-                     "bss_lo": np.percentile(a[:, 0], 2.5),   # spread across random draws,
-                     "bss_hi": np.percentile(a[:, 0], 97.5),  # not a formal confidence interval
+                     # These quantify variability across random calibration/evaluation
+                     # samples. They are percentiles, not confidence limits.
+                     "bss_p025": np.percentile(a[:, 0], 2.5),
+                     "bss_p975": np.percentile(a[:, 0], 97.5),
                      "auc_mean": a[:, 1].mean()})
     return pd.DataFrame(rows)
 
@@ -99,15 +101,20 @@ def plot_curves(res, path="figures/recalibration_bss.png"):
         base = g[g.method == "none"].iloc[0]
         for meth in ["intercept", "platt"]:
             h = g[g.method == meth].sort_values("k")
-            ax.plot([0] + list(h.k), [base.bss_mean] + list(h.bss_mean),
-                    marker="o", label=meth)
+            x = np.array([0] + list(h.k))
+            mean = np.array([base.bss_mean] + list(h.bss_mean))
+            low = np.array([base.bss_p025] + list(h.bss_p025))
+            high = np.array([base.bss_p975] + list(h.bss_p975))
+            line = ax.plot(x, mean, marker="o", label=meth)[0]
+            ax.fill_between(x, low, high, color=line.get_color(), alpha=0.12)
         ax.axhline(0, color="gray", lw=0.8, ls="--")
         ax.set_title(f"{tr} -> {te}", fontsize=10)
         ax.set_xlabel("local patients used for recalibration")
     axes[0, 0].set_ylabel("Brier skill score")
     axes[1, 0].set_ylabel("Brier skill score")
     axes[0, 0].legend()
-    fig.suptitle("Brier skill score vs. amount of local data (logistic regression)")
+    fig.suptitle("Brier skill score vs. local recalibration data\n"
+                 "bands show 2.5th-97.5th percentiles across random samples")
     fig.tight_layout()
     fig.savefig(path, dpi=200)
     plt.close(fig)

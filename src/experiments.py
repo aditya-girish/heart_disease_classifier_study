@@ -7,7 +7,8 @@ from sklearn.base import clone
 from sklearn.model_selection import StratifiedKFold, cross_val_predict
 
 from src.data_loading import load_sites, FEATURES, MAIN_SITES
-from src.metrics import auc, brier, bss_test_rate, make_bss_fixed_rate, bootstrap_ci
+from src.metrics import (auc, brier, bss_test_rate, calibration_gap,
+                         make_bss_fixed_rate, bootstrap_ci)
 from src.pipeline import get_models
 
 
@@ -41,7 +42,12 @@ def summarize(df, preds, n_boot=1000, seed=0):
     prev = df.groupby("site")["y"].mean()
     rows = []
     for (name, tr, te), (y, p) in preds.items():
-        row = {"model": name, "train": tr, "test": te, "n_test": len(y)}
+        test_rate = float(np.mean(y))
+        row = {"model": name, "train": tr, "test": te, "n_test": len(y),
+               "test_prevalence": test_rate,
+               "mean_predicted_risk": float(np.mean(p)),
+               "calibration_gap": calibration_gap(y, p),
+               "brier_reference_test_rate": test_rate * (1 - test_rate)}
         specs = {"auc": auc, "brier": brier, "bss_test_ref": bss_test_rate,
                  "bss_train_ref": make_bss_fixed_rate(prev[tr])}
         for k, fn in specs.items():

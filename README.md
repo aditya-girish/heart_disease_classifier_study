@@ -14,14 +14,42 @@ is preserved. This dataset is licensed under a Creative Commons Attribution 4.0
 International (CC BY 4.0) license.
 
 ## Setup
-python -m src.run_all --quick # fast test run, about a minute
+Create an environment and install the dependencies:
 
-python -m src.run_all # final run with 1000 bootstrap resamples
+```bash
+python -m venv .venv
+# Windows: .venv\Scripts\activate
+# macOS/Linux: source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Run the quick check or the final experiment:
+
+```bash
+python -m src.run_all --quick  # fast test run
+python -m src.run_all          # final run with 1000 bootstrap resamples
+python -m unittest discover -s tests -v
+```
+
+## Understanding the Brier metrics
+
+The **Brier score** is the mean squared error of the predicted probabilities, so
+smaller is better (0 is perfect). The **Brier skill score (BSS)** is
+`1 - model Brier / reference Brier`: 1 is perfect, 0 ties the reference, and a
+negative value is worse than the reference.
+
+`bss_test_ref` uses the test hospital's observed disease rate as the constant
+reference. This is useful for retrospective comparisons across hospitals with
+different prevalence, but it uses knowledge of the test outcomes. The results
+also include `bss_train_ref`, which uses only the training hospital's disease
+rate and is closer to the baseline available at deployment. The
+`calibration_gap` column is observed prevalence minus mean predicted risk;
+positive values mean average risk is under-predicted.
 
 ## Files
 README.md: this file, with the project overview, instructions, and a description of every file
 
-requirements.txt: TBD
+requirements.txt: Python package dependencies needed to run the project
 
 project.ipynb: TBD
 
